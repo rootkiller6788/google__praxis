@@ -47,6 +47,7 @@ class TestInput(base_input.BaseInput):
   _iter: Any = dataclasses.field(init=False, repr=False)
   shuffle: bool = True
   dataset_with_undef_dimension: bool = False
+  dataset_with_string: bool = False
 
   def __post_init__(self):
     super().__post_init__()
@@ -67,6 +68,17 @@ class TestInput(base_input.BaseInput):
     return py_utils.NestedMap(data=t)
 
   def _get_dataset(self):
+    if self.dataset_with_string:
+      # Creates a TF dataset with a string feature of fully-defined shape.
+      def string_generator():
+        for i in range(10):
+          yield [[f'text_{i}']]
+
+      return tf.data.Dataset.from_generator(
+          string_generator,
+          output_signature=tf.TensorSpec(shape=(1, 1), dtype=tf.string),
+      )
+
     if self.dataset_with_undef_dimension:
       # Creates a TF dataset with undefined (None) dimension.
       def data_generator():
@@ -919,6 +931,23 @@ class InputSpecsProviderTest(test_utils.TestCase):
         input_pipeline.get_next_padded())
     spec_from_provider = spec_provider.get_input_specs()
     self.assertEqual(spec_from_data, spec_from_provider)
+
+  def test_tf_dataset_input_specs_provider_with_string(self):
+    input_p = pax_fiddle.Config(
+        TestInput,
+        num_infeed_hosts=1,
+        infeed_host_index=0,
+        batch_size=2,
+        dataset_with_string=True,
+    )
+    spec_provider_p = pax_fiddle.Config(
+        base_input.DatasetInputSpecsProvider, input_p=input_p.clone()
+    )
+    spec_provider = instantiate(spec_provider_p)
+    spec_from_provider = spec_provider.get_input_specs()
+    # `tf.string` should be mapped to the object dtype instead of raising, as
+    # `tf.DType.as_numpy_dtype` is a property and not a method.
+    self.assertEqual(spec_from_provider.dtype, np.object_)
 
   def test_dataset_input_specs_with_undef_dimension(self):
     input_p = pax_fiddle.Config(

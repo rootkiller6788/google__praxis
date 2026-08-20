@@ -1106,8 +1106,11 @@ class DatasetInputSpecsProvider(BaseInputSpecsProvider):
         )
     ):
       def tf_spec_to_jax(spec: tf.TensorSpec) -> jax.ShapeDtypeStruct:
+        # Note: `as_numpy_dtype` is a property of `tf.DType`, not a method.
+        # Calling it like a method invokes the returned numpy scalar type, which
+        # returns `None` for `tf.string` and makes `ShapeDtypeStruct` raise.
         return jax.ShapeDtypeStruct(shape=spec.shape,
-                                    dtype=spec.dtype.as_numpy_dtype())
+                                    dtype=spec.dtype.as_numpy_dtype)
 
       self._input_specs = jax.tree.map(tf_spec_to_jax, dataset.element_spec)
       return
